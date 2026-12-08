@@ -15,8 +15,11 @@ func install(killSignalChan chan<- any, updateChannel, packagePath, destDir stri
 
 // installByDmg handles macOS dmg package installation
 func installByDmg(killSignalChan chan<- any, packagePath, destDir string) error {
-	// /Applications/Gopeed.app/Contents/MacOS -> /Applications
-	appPath := getParentDir(getParentDir(getParentDir(destDir)))
+	// /Applications/Gopeed.app/Contents/MacOS -> /Applications/Gopeed.app
+	appPath := getParentDir(getParentDir(destDir))
+	if !strings.EqualFold(filepath.Ext(appPath), ".app") {
+		return fmt.Errorf("expected an app bundle above executable directory: %s", destDir)
+	}
 	output, err := exec.Command("hdiutil", "attach", packagePath, "-nobrowse").Output()
 	if err != nil {
 		return err
@@ -25,16 +28,20 @@ func installByDmg(killSignalChan chan<- any, packagePath, destDir string) error 
 	mountPoint := ""
 	for _, line := range strings.Split(string(output), "\n") {
 		if strings.Contains(line, "/Volumes/") {
-			fields := strings.Fields(line)
-			if len(fields) > 2 {
-				mountPoint = fields[len(fields)-1]
+			// Find the /Volumes/ path in the line
+			// hdiutil output format: /dev/disk4s1  Apple_HFS  /Volumes/Gopeed
+			// or with sequence number: /dev/disk4s1  Apple_HFS  /Volumes/Gopeed 1
+			idx := strings.Index(line, "/Volumes/")
+			if idx != -1 {
+				// Extract everything from /Volumes/ onwards and trim whitespace
+				mountPoint = strings.TrimSpace(line[idx:])
 				break
 			}
 		}
 	}
 
 	if mountPoint == "" {
-		return fmt.Errorf("failed to get mount point")
+		return fmt.Errorf("failed to get mount point from hdiutil output: %s", string(output))
 	}
 
 	// Detach the mounted DMG
@@ -45,18 +52,12 @@ func installByDmg(killSignalChan chan<- any, packagePath, destDir string) error 
 		return err
 	}
 	if len(matches) == 0 {
-		return fmt.Errorf("no .app found in dmg")
+		return fmt.Errorf("no .app found in dmg, mountPoint: %s", mountPoint)
 	}
 
 	killSignalChan <- nil
 
-	// Copy the new app to the destination
-	// cp -Rf /Volumes/GoPeed/GoPeed.app /Applications
-	if err := exec.Command("cp", "-Rf", matches[0], appPath).Run(); err != nil {
-		return err
-	}
-
-	return nil
+	return replaceAppBundle(matches[0], appPath)
 }
 
 // Get parent directory safely, handling trailing separators

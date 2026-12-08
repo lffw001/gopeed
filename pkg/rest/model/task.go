@@ -2,8 +2,19 @@ package model
 
 import "github.com/GopeedLab/gopeed/pkg/base"
 
-type CreateTask struct {
-	Rid string        `json:"rid"`
+type ResolveTask struct {
+	ID  string        `json:"id,omitempty"`
 	Req *base.Request `json:"req"`
-	Opt *base.Options `json:"opt"`
+}
+
+type PatchTask struct {
+	Req  *base.Request `json:"req"`
+	Opts *base.Options `json:"opts"`
+}
+
+type CreateTask struct {
+	Rid string `json:"rid"`
+
+	Req  *base.Request `json:"req"`
+	Opts *base.Options `json:"opts"`
 }

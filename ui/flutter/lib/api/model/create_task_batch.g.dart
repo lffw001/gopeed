@@ -11,27 +11,24 @@ CreateTaskBatch _$CreateTaskBatchFromJson(Map<String, dynamic> json) =>
       reqs: (json['reqs'] as List<dynamic>?)
           ?.map((e) => CreateTaskBatchItem.fromJson(e as Map<String, dynamic>))
           .toList(),
-      opt: json['opt'] == null
+      opts: json['opts'] == null
           ? null
-          : Options.fromJson(json['opt'] as Map<String, dynamic>),
+          : Options.fromJson(json['opts'] as Map<String, dynamic>),
+      group: json['group'] as bool? ?? false,
+      groupName: json['groupName'] as String? ?? '',
     );
 
-Map<String, dynamic> _$CreateTaskBatchToJson(CreateTaskBatch instance) {
-  final val = <String, dynamic>{};
-
-  void writeNotNull(String key, dynamic value) {
-    if (value != null) {
-      val[key] = value;
-    }
-  }
-
-  writeNotNull('reqs', instance.reqs?.map((e) => e.toJson()).toList());
-  writeNotNull('opt', instance.opt?.toJson());
-  return val;
-}
+Map<String, dynamic> _$CreateTaskBatchToJson(CreateTaskBatch instance) =>
+    <String, dynamic>{
+      'reqs': ?instance.reqs?.map((e) => e.toJson()).toList(),
+      'opts': ?instance.opts?.toJson(),
+      'group': instance.group,
+      'groupName': instance.groupName,
+    };
 
 CreateTaskBatchItem _$CreateTaskBatchItemFromJson(Map<String, dynamic> json) =>
     CreateTaskBatchItem(
+      rid: json['rid'] as String?,
       req: json['req'] == null
           ? null
           : Request.fromJson(json['req'] as Map<String, dynamic>),
@@ -40,16 +37,24 @@ CreateTaskBatchItem _$CreateTaskBatchItemFromJson(Map<String, dynamic> json) =>
           : Options.fromJson(json['opts'] as Map<String, dynamic>),
     );
 
-Map<String, dynamic> _$CreateTaskBatchItemToJson(CreateTaskBatchItem instance) {
-  final val = <String, dynamic>{};
+Map<String, dynamic> _$CreateTaskBatchItemToJson(
+  CreateTaskBatchItem instance,
+) => <String, dynamic>{
+  'rid': ?instance.rid,
+  'req': ?instance.req,
+  'opts': ?instance.opts,
+};
 
-  void writeNotNull(String key, dynamic value) {
-    if (value != null) {
-      val[key] = value;
-    }
-  }
+CreateTaskBatchResult _$CreateTaskBatchResultFromJson(
+  Map<String, dynamic> json,
+) => CreateTaskBatchResult(
+  taskIds: (json['taskIds'] as List<dynamic>).map((e) => e as String).toList(),
+  parentId: json['parentId'] as String?,
+);
 
-  writeNotNull('req', instance.req);
-  writeNotNull('opts', instance.opts);
-  return val;
-}
+Map<String, dynamic> _$CreateTaskBatchResultToJson(
+  CreateTaskBatchResult instance,
+) => <String, dynamic>{
+  'taskIds': instance.taskIds,
+  'parentId': ?instance.parentId,
+};

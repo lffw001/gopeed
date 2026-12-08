@@ -14,10 +14,14 @@ const _hostName = 'com.gopeed.gopeed';
 const _chromeExtensionId = 'mijpgljlfcapndmchhjffkpckknofcnd';
 const _edgeExtensionId = 'dkajnckekendchdleoaenoophcobooce';
 const _firefoxExtensionId = '{c5d69a8f-2ed0-46a7-afa4-b3a00dc58088}';
-const _debugExtensionIds = [
-  'gjddllnejledbfaeondocjpejpamclkk',
-  'goaohdfiokcjapgonhofgljfccoccief'
-];
+
+List<String> get _debugExtensionIds {
+  final envValue = Platform.environment['GOPEED_DEBUG_EXTENSION_IDS'] ?? '';
+  if (envValue.isNotEmpty) {
+    return envValue.split(',').map((id) => id.trim()).toList();
+  }
+  return [];
+}
 
 // Windows NativeMessagingHosts registry constants
 const _chromeNativeHostsKey = r'Software\Google\Chrome\NativeMessagingHosts';
@@ -26,9 +30,8 @@ const _firefoxNativeHostsKey = r'Software\Mozilla\NativeMessagingHosts';
 
 /// Install host binary for browser extension
 Future<void> doInstallHost() async {
-  final hostPath = Util.homePathJoin(_hostExecName);
-  await Util.installAsset('assets/exec/$_hostExecName', hostPath,
-      executable: true);
+  final hostPath = await Util.homePathJoin(_hostExecName);
+  await Util.installAsset('assets/exec/$_hostExecName', hostPath, executable: true);
 }
 
 /// Check if specified browser is installed
@@ -36,21 +39,17 @@ Future<bool> doCheckBrowserInstalled(Browser browser) async {
   if (Platform.isWindows) {
     switch (browser) {
       case Browser.chrome:
-        return await _checkWindowsRegistry(
-                r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') ||
-            await _checkWindowsRegistry(
-                r'SOFTWARE\WOW6432Node\Google\Chrome') ||
+        return await _checkWindowsRegistry(r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') ||
+            await _checkWindowsRegistry(r'SOFTWARE\WOW6432Node\Google\Chrome') ||
             await _checkWindowsExecutable(browser);
       case Browser.edge:
-        return await _checkWindowsRegistry(
-                r'SOFTWARE\Microsoft\Edge\BLBeacon') ||
-            await _checkWindowsRegistry(
-                r'SOFTWARE\WOW6432Node\Microsoft\Edge\BLBeacon') ||
+        return await _checkWindowsRegistry(r'SOFTWARE\Microsoft\Edge\BLBeacon') ||
+            await _checkWindowsRegistry(r'SOFTWARE\WOW6432Node\Microsoft\Edge\BLBeacon') ||
             await _checkWindowsExecutable(browser);
       case Browser.firefox:
         return await _checkWindowsRegistry(r'SOFTWARE\Mozilla\Firefox') ||
-            await _checkWindowsRegistry(
-                r'SOFTWARE\WOW6432Node\Mozilla\Firefox') ||
+            await _checkWindowsRegistry(r'SOFTWARE\WOW6432Node\Mozilla\Firefox') ||
+            await _checkWindowsRegistry(r'SOFTWARE\BrowserWorks\Waterfox') ||
             await _checkWindowsExecutable(browser);
     }
   } else {
@@ -62,7 +61,7 @@ Future<bool> doCheckBrowserInstalled(Browser browser) async {
 Future<bool> doCheckManifestInstalled(Browser browser) async {
   if (await checkBrowserInstalled(browser) == false) return false;
 
-  final manifestPath = _getManifestPath(browser);
+  final manifestPath = await _getManifestPath(browser);
   if (manifestPath == null) return false;
 
   if (Platform.isWindows) {
@@ -86,7 +85,7 @@ Future<void> doInstallManifest(Browser browser) async {
   if (await checkBrowserInstalled(browser) == false) return;
   if (await checkManifestInstalled(browser)) return;
 
-  final manifestPath = _getManifestPath(browser)!;
+  final manifestPath = (await _getManifestPath(browser))!;
   final manifestContent = await _getManifestContent(browser);
   final manifestDir = path.dirname(manifestPath);
   await Directory(manifestDir).create(recursive: true);
@@ -116,34 +115,22 @@ List<String> _getWindowsExecutablePaths(Browser browser) {
   switch (browser) {
     case Browser.chrome:
       return [
-        if (programFiles != null)
-          path.join(
-              programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-        if (programFilesX86 != null)
-          path.join(
-              programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-        if (localAppData != null)
-          path.join(
-              localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        if (programFiles != null) path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        if (programFilesX86 != null) path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        if (localAppData != null) path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
       ];
     case Browser.edge:
       return [
-        if (programFiles != null)
-          path.join(
-              programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-        if (programFilesX86 != null)
-          path.join(programFilesX86, 'Microsoft', 'Edge', 'Application',
-              'msedge.exe'),
-        if (localAppData != null)
-          path.join(
-              localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        if (programFiles != null) path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        if (programFilesX86 != null) path.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        if (localAppData != null) path.join(localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
       ];
     case Browser.firefox:
       return [
-        if (programFiles != null)
-          path.join(programFiles, 'Mozilla Firefox', 'firefox.exe'),
-        if (programFilesX86 != null)
-          path.join(programFilesX86, 'Mozilla Firefox', 'firefox.exe'),
+        if (programFiles != null) path.join(programFiles, 'Mozilla Firefox', 'firefox.exe'),
+        if (programFilesX86 != null) path.join(programFilesX86, 'Mozilla Firefox', 'firefox.exe'),
+        if (programFiles != null) path.join(programFiles, 'Waterfox', 'waterfox.exe'),
+        if (programFilesX86 != null) path.join(programFilesX86, 'Waterfox', 'waterfox.exe'),
       ];
   }
 }
@@ -166,19 +153,22 @@ List<String> _getUnixExecutablePaths(Browser browser) {
         return [
           '/Applications/Google Chrome.app',
           '~/Applications/Google Chrome.app',
-          '/Users/${Platform.environment['USER']}/Applications/Google Chrome.app'
+          '/Users/${Platform.environment['USER']}/Applications/Google Chrome.app',
         ];
       case Browser.edge:
         return [
           '/Applications/Microsoft Edge.app',
           '~/Applications/Microsoft Edge.app',
-          '/Users/${Platform.environment['USER']}/Applications/Microsoft Edge.app'
+          '/Users/${Platform.environment['USER']}/Applications/Microsoft Edge.app',
         ];
       case Browser.firefox:
         return [
           '/Applications/Firefox.app',
           '~/Applications/Firefox.app',
-          '/Users/${Platform.environment['USER']}/Applications/Firefox.app'
+          '/Users/${Platform.environment['USER']}/Applications/Firefox.app',
+          '/Applications/Waterfox.app',
+          '~/Applications/Waterfox.app',
+          '/Users/${Platform.environment['USER']}/Applications/Waterfox.app',
         ];
     }
   } else {
@@ -189,60 +179,71 @@ List<String> _getUnixExecutablePaths(Browser browser) {
           '/usr/bin/google-chrome-stable',
           '/usr/bin/chrome',
           '/snap/bin/google-chrome',
-          '/opt/google/chrome/google-chrome'
+          '/opt/google/chrome/google-chrome',
         ];
       case Browser.edge:
         return [
           '/usr/bin/microsoft-edge',
           '/usr/bin/microsoft-edge-stable',
           '/snap/bin/microsoft-edge',
-          '/opt/microsoft/msedge/msedge'
+          '/opt/microsoft/msedge/msedge',
         ];
       case Browser.firefox:
         return [
           '/usr/bin/firefox',
           '/snap/bin/firefox',
           '/usr/lib/firefox/firefox',
-          '/opt/firefox/firefox'
+          '/opt/firefox/firefox',
+          '/usr/bin/waterfox',
+          '/snap/bin/waterfox',
+          '/usr/lib/waterfox/waterfox',
+          '/opt/waterfox/waterfox',
         ];
     }
   }
 }
 
-String? _getManifestPath(Browser browser) {
-  final manifestName =
-      browser == Browser.firefox ? '$_hostName.moz.json' : '$_hostName.json';
+Future<String?> _getManifestPath(Browser browser) async {
+  final manifestName = browser == Browser.firefox ? '$_hostName.moz.json' : '$_hostName.json';
   if (Platform.isWindows) {
-    return Util.homePathJoin(manifestName);
+    return await Util.homePathJoin(manifestName);
   }
 
-  final home =
-      Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+  final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
   if (home == null) return null;
 
   if (Platform.isMacOS) {
     switch (browser) {
       case Browser.chrome:
-        return path.join(home, 'Library', 'Application Support', 'Google',
-            'Chrome', 'NativeMessagingHosts', manifestName);
+        return path.join(
+          home,
+          'Library',
+          'Application Support',
+          'Google',
+          'Chrome',
+          'NativeMessagingHosts',
+          manifestName,
+        );
       case Browser.edge:
-        return path.join(home, 'Library', 'Application Support',
-            'Microsoft Edge', 'NativeMessagingHosts', manifestName);
+        return path.join(
+          home,
+          'Library',
+          'Application Support',
+          'Microsoft Edge',
+          'NativeMessagingHosts',
+          manifestName,
+        );
       case Browser.firefox:
-        return path.join(home, 'Library', 'Application Support', 'Mozilla',
-            'NativeMessagingHosts', manifestName);
+        return path.join(home, 'Library', 'Application Support', 'Mozilla', 'NativeMessagingHosts', manifestName);
     }
   } else if (Platform.isLinux) {
     switch (browser) {
       case Browser.chrome:
-        return path.join(home, '.config', 'google-chrome',
-            'NativeMessagingHosts', manifestName);
+        return path.join(home, '.config', 'google-chrome', 'NativeMessagingHosts', manifestName);
       case Browser.edge:
-        return path.join(home, '.config', 'microsoft-edge',
-            'NativeMessagingHosts', manifestName);
+        return path.join(home, '.config', 'microsoft-edge', 'NativeMessagingHosts', manifestName);
       case Browser.firefox:
-        return path.join(
-            home, '.mozilla', 'native-messaging-hosts', manifestName);
+        return path.join(home, '.mozilla', 'native-messaging-hosts', manifestName);
     }
   }
   return null;
@@ -250,7 +251,7 @@ String? _getManifestPath(Browser browser) {
 
 Future<bool> _checkWindowsRegistry(String keyPath) async {
   try {
-    final key = Registry.openPath(RegistryHive.localMachine, path: keyPath);
+    final key = LOCAL_MACHINE.open(keyPath);
     key.close();
     return true;
   } catch (e) {
@@ -259,7 +260,7 @@ Future<bool> _checkWindowsRegistry(String keyPath) async {
 }
 
 Future<String> _getManifestContent(Browser browser) async {
-  final hostPath = Util.homePathJoin(_hostExecName);
+  final hostPath = await Util.homePathJoin(_hostExecName);
   final manifest = {
     'name': _hostName,
     'description': 'Gopeed browser extension host',

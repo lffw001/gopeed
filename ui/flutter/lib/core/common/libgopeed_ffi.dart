@@ -1,37 +1,55 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 
-import 'package:ffi/ffi.dart';
-
-import '../ffi/libgopeed_bind.dart';
+import '../ffi/libgopeed_worker.dart';
+import 'api_server_state.dart';
 import 'libgopeed_interface.dart';
 import 'start_config.dart';
+import 'task_event.dart';
 
 class LibgopeedFFi implements LibgopeedInterface {
-  late LibgopeedBind _libgopeed;
+  LibgopeedFFi() {
+    _worker.taskEvents.listen(_onTaskEvent, onError: _taskEvents.addError);
+  }
 
-  LibgopeedFFi(LibgopeedBind libgopeed) {
-    _libgopeed = libgopeed;
+  final _taskEvents = StreamController<TaskEvent>.broadcast();
+  final _worker = LibgopeedWorker();
+
+  void _onTaskEvent(Map<String, dynamic> payload) {
+    _taskEvents.add(TaskEvent.fromJson(payload));
   }
 
   @override
-  Future<int> start(StartConfig cfg) {
-    var completer = Completer<int>();
-    var result = _libgopeed.Start(jsonEncode(cfg).toNativeUtf8().cast());
-    if (result.r1 != nullptr) {
-      completer.completeError(Exception(result.r1.cast<Utf8>().toDartString()));
-    } else {
-      completer.complete(result.r0);
-    }
-    return completer.future;
+  Future<int> start(StartConfig cfg) => _worker.start(jsonEncode(cfg));
+
+  @override
+  Future<void> stop() => _worker.stop();
+
+  Future<ApiServerOperationResult> _apiServerOperation(String operation) async {
+    final payload = await _worker.apiServer(operation);
+    return ApiServerOperationResult.fromJson(jsonDecode(payload) as Map<String, dynamic>);
   }
 
   @override
-  Future<void> stop() {
-    var completer = Completer<void>();
-    _libgopeed.Stop();
-    completer.complete();
-    return completer.future;
+  Future<ApiServerOperationResult> getApiServerState() => _apiServerOperation('get');
+
+  @override
+  Future<ApiServerOperationResult> startApiServer() => _apiServerOperation('start');
+
+  @override
+  Future<ApiServerOperationResult> stopApiServer() => _apiServerOperation('stop');
+
+  @override
+  Future<ApiServerOperationResult> restartApiServer() => _apiServerOperation('restart');
+
+  @override
+  Future<String> invoke(String method, String path, {String query = '', String body = ''}) async {
+    return jsonEncode(await _worker.invoke(method, path, query, body));
   }
+
+  @override
+  Stream<TaskEvent> get taskEvents => _taskEvents.stream;
+
+  @override
+  Future<void> subscribeTaskEvents(Set<TaskEventType> events) => _worker.subscribeTaskEvents(events.mask);
 }
